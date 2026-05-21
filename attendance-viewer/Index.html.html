@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <base target="_top">
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;600&display=swap" rel="stylesheet">
+    <style>
+      body {
+        font-family: 'Montserrat', sans-serif;
+        background-color: #ffffff;
+        color: #1a1a1a;
+        text-align: center;
+        margin: 0;
+        padding: 0;
+      }
+
+      html, body {
+        height: 100%;
+        margin: 0;
+        display: flex;
+        flex-direction: column;
+      }
+
+      .banner {
+        background-color: #060644;
+        padding: 20px;
+        display: flex;
+        align-items: center;
+        justify-content: flex-start;
+      }
+
+      .banner img {
+        height: 100px;
+      }
+
+      .container {
+        flex: 1;
+        max-width: 900px;
+        margin: 40px auto;
+        padding: 20px;
+      }
+
+      select, button {
+        padding: 10px 15px;
+        font-size: 16px;
+        margin: 10px;
+        border-radius: 6px;
+        border: 1px solid #ccc;
+      }
+
+      button {
+        background-color: #d4a017;
+        color: white;
+        border: none;
+        cursor: pointer;
+        font-weight: 600;
+      }
+
+      button:hover {
+        background-color: #b88b12;
+      }
+
+      .footer {
+        background-color: #060644;
+        color: white;
+        padding: 20px;
+        text-align: center;
+        font-size: 14px;
+      }
+
+      .footer a {
+        color: #d4a017;
+        text-decoration: none;
+        font-weight: 600;
+      }
+
+      .footer a:hover {
+        text-decoration: underline;
+      }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        margin-top: 25px;
+        font-size: 15px;
+      }
+
+      th {
+        background-color: #060644;
+        color: white;
+        padding: 12px;
+      }
+
+      td {
+        padding: 10px;
+        border-bottom: 1px solid #ddd;
+      }
+
+      tr:nth-child(even) {
+        background-color: #f7f7f7;
+      }
+
+      tr:hover {
+        background-color: #f0f0f0;
+      }
+
+      .errors-section {
+        margin-top: 40px;
+        text-align: left;
+      }
+
+      .errors-section h3 {
+        color: #c0392b;
+        text-align: center;
+      }
+
+      .errors-section table th {
+        background-color: #c0392b;
+      }
+
+      .no-errors {
+        color: #27ae60;
+        font-weight: 600;
+        margin-top: 20px;
+      }
+    </style>
+  </head>
+
+  <body>
+
+    <div class="banner">
+      <img src="https://images.squarespace-cdn.com/content/v1/6525767132edb5117300db44/5b310b2e-dbcc-4b76-ba71-94afe3577d4e/VictoryLogo.png?format=1500w">
+    </div>
+
+    <div class="container">
+      <h2>Select a Class</h2>
+
+      <select id="classDropdown"></select>
+      <button onclick="loadSummary()">Show Attendance</button>
+
+      <div id="results"></div>
+      <div id="errors"></div>
+    </div>
+
+    <script>
+      google.script.run.withSuccessHandler(function(classNames) {
+        const dropdown = document.getElementById("classDropdown");
+        classNames.forEach(name => {
+          const option = document.createElement("option");
+          option.value = name;
+          option.textContent = name;
+          dropdown.appendChild(option);
+        });
+      }).getClassNames();
+
+      function formatDate(raw) {
+        const str = String(raw).padStart(6, "0");
+        const monthNum = str.substring(0, 2);
+        const day = str.substring(2, 4);
+        const months = ["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"];
+        return `${months[parseInt(monthNum)-1]} ${day}`;
+      }
+
+      function loadSummary() {
+        const className = document.getElementById("classDropdown").value;
+        document.getElementById("results").innerHTML = "";
+        document.getElementById("errors").innerHTML = "";
+
+        google.script.run.withSuccessHandler(renderSummary).getClassSummary(className);
+        google.script.run.withSuccessHandler(renderErrors).getClassErrors(className);
+      }
+
+      function renderSummary(summary) {
+        const title = summary.level ? `${summary.className} - ${summary.level}` : summary.className;
+        let html = `<h3>${title}</h3>`;
+        html += `<p>Total Classes: ${summary.totalClasses}</p>`;
+
+        html += `<table>
+          <tr>
+            <th>Participant</th>
+            <th>Count</th>`;
+
+        summary.dates.forEach(date => {
+          html += `<th>${formatDate(date)}</th>`;
+        });
+
+        html += `</tr>`;
+
+        const sortedParticipants = Object.entries(summary.participants)
+          .sort((a, b) => b[1].count - a[1].count);
+
+        for (const [name, info] of sortedParticipants) {
+          html += `<tr>
+            <td>${name}</td>
+            <td>${info.count}</td>`;
+
+          info.attendanceMap.forEach(mark => {
+            html += `<td style="text-align:center">${mark}</td>`;
+          });
+
+          html += `</tr>`;
+        }
+
+        html += `</table>`;
+        document.getElementById("results").innerHTML = html;
+      }
+
+      function formatDates(raw) {
+        return raw.split(",").map(d => formatDate(d.trim())).join(", ");
+      }
+
+      function renderErrors(errors) {
+        const container = document.getElementById("errors");
+
+        if (!errors || errors.length === 0) {
+          container.innerHTML = `<p class="no-errors">No pending issues for this class.</p>`;
+          return;
+        }
+
+        let html = `<div class="errors-section">
+          <h3>Pending Issues (${errors.length})</h3>
+          <table>
+            <tr>
+              <th>Issue</th>
+              <th>Participant</th>
+              <th>Date(s)</th>
+            </tr>`;
+
+        errors.forEach(e => {
+          html += `<tr>
+            <td>${e.issue}</td>
+            <td>${e.participantName}</td>
+            <td>${formatDates(e.classDates)}</td>
+          </tr>`;
+        });
+
+        html += `</table></div>`;
+        container.innerHTML = html;
+      }
+    </script>
+
+    <div class="footer">
+      For issues or comments, please contact
+      <a href="mailto:delphine@victoryafghanistan.org">delphine@victoryafghanistan.org</a>
+    </div>
+
+  </body>
+
+</html>
